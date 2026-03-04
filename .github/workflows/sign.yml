@@ -1,9 +1,8 @@
-name: 每日自动化签到 
+name: 每日自动化签到 (WARP防封版)
 
 on:
   workflow_dispatch: # 支持手动触发
   schedule:
-    # 每天北京时间早上 8:30 执行 (UTC 时间 00:30)
     - cron: '30 0 * * *'
 
 jobs:
@@ -18,10 +17,10 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装 Python 依赖
-        run: pip install requests
+      - name: 安装 Python 依赖 (增加 PySocks 支持)
+        run: pip install requests PySocks
 
-      - name: 安装并配置 Cloudflare WARP 
+      - name: 安装并配置 Cloudflare WARP (适配新版语法)
         run: |
           # 导入 Cloudflare GPG key 和仓库
           curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
@@ -30,7 +29,7 @@ jobs:
           # 安装 WARP
           sudo apt-get update && sudo apt-get install cloudflare-warp -y
           
-          # 注册并配置为代理模式 (新版 warp-cli 命令)
+          # 注册并配置为代理模式 (默认监听 127.0.0.1:40000)
           warp-cli --accept-tos registration new
           warp-cli --accept-tos mode proxy
           warp-cli --accept-tos connect
@@ -43,6 +42,5 @@ jobs:
 
       - name: 运行签到脚本
         env:
-          # 从 GitHub Secrets 读取账号信息 (格式: 账号1----密码1,账号2----密码2)
           ACCOUNTS: ${{ secrets.ACCOUNTS }}
         run: python checkin.py
