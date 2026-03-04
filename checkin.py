@@ -81,31 +81,33 @@ class AcckSigner:
             "Origin": "https://acck.io",
             "Referer": "https://acck.io/"
         })
+        
+        # 【核心修复区】：对齐真实抓包的 Payload 结构
         payload = {
-            "username": self.username,
-            "password": self.password
+            "email": self.username,    # 抓包显示字段名必须是 email
+            "password": self.password, # 抓包显示密码是明文传递
+            "token": "",
+            "verifyCode": ""
         }
         
         try:
             res = self.session.post(url, json=payload, headers=headers, timeout=15)
             
-            # 尝试解析 JSON，如果失败说明被拦截或者返回格式不对
             try:
                 data = res.json()
             except Exception:
                 print(f"❌ [{self.account_id}] 登录失败: 网站未返回预期的 JSON。状态码: {res.status_code}")
-                # 打印前 500 个字符看看是不是被拦截的 HTML 页面
-                print(f"    -> 返回原文: {res.text[:500]}") 
                 return False
 
-            if data.get("code") == 200:
-                self.token = data.get("data", {}).get("token") or data.get("token")
+            # 【核心修复区】：登录接口成功的标志是 status_code == 0
+            if data.get("status_code") == 0:
+                # 提取 Token，抓包显示在 data.token 里
+                self.token = data.get("data", {}).get("token")
                 print(f"✅ [{self.account_id}] 登录成功！")
                 return True
             else:
-                # 【关键调试】把网站返回的具体 JSON 原文打印出来，方便排错
-                print(f"❌ [{self.account_id}] 登录失败！")
-                print(f"    -> API 完整返回内容: {res.text}")
+                msg = data.get("status_msg", "未知错误")
+                print(f"❌ [{self.account_id}] 登录失败！原因: {msg}")
                 return False
                 
         except Exception as e:
@@ -123,6 +125,7 @@ class AcckSigner:
         try:
             res = self.session.get(url, headers=headers, timeout=10)
             data = res.json()
+            # 签到接口的成功标志依然是 code == 200
             if data.get("code") == 200 and data.get("data") is True:
                 return True
         except Exception:
