@@ -1,4 +1,4 @@
-name: 每日自动化签到 (WARP防封版)
+name: 每日自动化签到
 
 on:
   workflow_dispatch: # 支持手动触发
@@ -17,10 +17,10 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: 安装 Python 依赖 (增加 PySocks 支持)
+      - name: 安装 Python 依赖
         run: pip install requests PySocks
 
-      - name: 安装并配置 Cloudflare WARP (适配新版语法)
+      - name: 安装并配置 Cloudflare WARP
         run: |
           # 导入 Cloudflare GPG key 和仓库
           curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
