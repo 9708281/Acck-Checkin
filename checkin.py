@@ -39,7 +39,6 @@ def rotate_warp():
         time.sleep(10)
         
         try:
-            # 强制 curl 走 WARP 代理查询 IP
             ip_check = subprocess.check_output(
                 ["curl", "-s", "-x", WARP_PROXY, "--max-time", "10", "https://api.ip.sb/ip"], 
                 text=True
@@ -61,7 +60,6 @@ class AcckSigner:
         self.password = password
         self.session = requests.Session()
         
-        # 将代理应用到整个 requests 会话
         self.session.proxies = {
             "http": WARP_PROXY,
             "https": WARP_PROXY
@@ -82,10 +80,9 @@ class AcckSigner:
             "Referer": "https://acck.io/"
         })
         
-        # 【核心修复区】：对齐真实抓包的 Payload 结构
         payload = {
-            "email": self.username,    # 抓包显示字段名必须是 email
-            "password": self.password, # 抓包显示密码是明文传递
+            "email": self.username,
+            "password": self.password,
             "token": "",
             "verifyCode": ""
         }
@@ -99,9 +96,7 @@ class AcckSigner:
                 print(f"❌ [{self.account_id}] 登录失败: 网站未返回预期的 JSON。状态码: {res.status_code}")
                 return False
 
-            # 【核心修复区】：登录接口成功的标志是 status_code == 0
             if data.get("status_code") == 0:
-                # 提取 Token，抓包显示在 data.token 里
                 self.token = data.get("data", {}).get("token")
                 print(f"✅ [{self.account_id}] 登录成功！")
                 return True
@@ -125,7 +120,6 @@ class AcckSigner:
         try:
             res = self.session.get(url, headers=headers, timeout=10)
             data = res.json()
-            # 签到接口的成功标志依然是 code == 200
             if data.get("code") == 200 and data.get("data") is True:
                 return True
         except Exception:
@@ -138,12 +132,12 @@ class AcckSigner:
         headers = self.headers.copy()
         headers.update({
             "Authorization": self.token,
-            "Content-Type": "application/json",
             "Origin": "https://sign-service.acck.io",
             "Referer": f"https://sign-service.acck.io/acbShop?token={self.token}"
         })
         try:
-            res = self.session.post(url, headers=headers, json={}, timeout=15)
+            # 【核心修复】：把 post 改成了 get，并移除了 json 数据
+            res = self.session.get(url, headers=headers, timeout=15)
             data = res.json()
             if data.get("code") == 200:
                 print(f"🎉 [{self.account_id}] 签到成功！")
@@ -170,43 +164,4 @@ class AcckSigner:
             else:
                 print(f"⚠️ [{self.account_id}] 获取余额失败: {data.get('msg')}")
         except Exception as e:
-            print(f"⚠️ [{self.account_id}] 查询余额异常: {e}")
-
-# =========================================
-# 主程序
-# =========================================
-def main():
-    accounts_env = os.environ.get("ACCOUNTS")
-    if not accounts_env:
-        print("❌ 未检测到 ACCOUNTS 环境变量，请配置。")
-        return
-        
-    account_list = accounts_env.split(",")
-    print(f"🚀 共检测到 {len(account_list)} 个待签到账号")
-    
-    for index, account_str in enumerate(account_list, start=1):
-        if "----" not in account_str:
-            continue
-            
-        username, password = account_str.split("----", 1)
-        
-        print(f"\n" + "="*40)
-        print(f"▶️ 开始处理: 账号{index}")
-        
-        rotate_warp()
-        
-        signer = AcckSigner(index, username, password)
-        if signer.login():
-            time.sleep(2)
-            if signer.check_status():
-                print(f"ℹ️ [{signer.account_id}] 今日已签到，跳过签到步骤。")
-            else:
-                signer.check_in()
-            time.sleep(2)
-            signer.get_reward()
-            
-        print(f"⏹️ 账号{index} 处理完毕")
-        time.sleep(5) 
-
-if __name__ == "__main__":
-    main()
+            print(f"⚠️ [{self.account_id}] 查询余额
