@@ -11,13 +11,13 @@ def mask_ip(ip_str):
         return "未知 IP"
     ip_str = ip_str.strip()
     
-    if ":" in ip_str:  # IPv6
+    if ":" in ip_str:  # 处理 IPv6
         parts = ip_str.split(":")
         if len(parts) >= 3:
             return f"{parts[0]}:{parts[1]}:***:{parts[-1]}"
         return ip_str[:4] + "***" + ip_str[-4:]
         
-    elif "." in ip_str:  # IPv4
+    elif "." in ip_str:  # 处理 IPv4
         parts = ip_str.split(".")
         if len(parts) == 4:
             return f"{parts[0]}.{parts[1]}.***.{parts[3]}"
@@ -28,8 +28,10 @@ def mask_ip(ip_str):
 def rotate_warp():
     print("\n🔄 [IP切换] 正在重启 WARP 以更换 IP...")
     try:
+        # 断开连接
         subprocess.run(["sudo", "warp-cli", "--accept-tos", "disconnect"], check=True, stdout=subprocess.DEVNULL)
         time.sleep(3)
+        # 重新连接
         subprocess.run(["sudo", "warp-cli", "--accept-tos", "connect"], check=True, stdout=subprocess.DEVNULL)
         
         print("    -> 等待网络连接建立 (10秒)...")
@@ -104,7 +106,6 @@ class AcckSigner:
             res = self.session.get(url, headers=headers, timeout=10)
             data = res.json()
             
-            # 根据抓包，未签到可能是 false，已签到是 true
             if data.get("code") == 200 and data.get("data") is True:
                 return True
         except Exception:
@@ -151,7 +152,6 @@ class AcckSigner:
             
             if data.get("code") == 200:
                 jifen = data.get("data", {}).get("jifen", 0)
-                # 与 UI 保持一致，使用 AC币
                 print(f"💰 [{self.account_id}] 当前账户余额: {jifen} AC币")
             else:
                 print(f"⚠️ [{self.account_id}] 获取余额失败: {data.get('msg')}")
@@ -179,7 +179,7 @@ def main():
         print(f"\n" + "="*40)
         print(f"▶️ 开始处理: 账号{index}")
         
-        # 1. 切换 IP
+        # 1. 切换 IP (WARP 重启)
         rotate_warp()
         
         # 2. 执行业务
