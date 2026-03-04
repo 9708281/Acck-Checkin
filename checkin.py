@@ -3,6 +3,9 @@ import time
 import requests
 import subprocess
 
+# WARP 代理地址 (默认端口 40000)
+WARP_PROXY = "socks5h://127.0.0.1:40000"
+
 # =========================================
 # WARP IP 切换模块
 # =========================================
@@ -11,13 +14,13 @@ def mask_ip(ip_str):
         return "未知 IP"
     ip_str = ip_str.strip()
     
-    if ":" in ip_str:  # 处理 IPv6
+    if ":" in ip_str:  # IPv6
         parts = ip_str.split(":")
         if len(parts) >= 3:
             return f"{parts[0]}:{parts[1]}:***:{parts[-1]}"
         return ip_str[:4] + "***" + ip_str[-4:]
         
-    elif "." in ip_str:  # 处理 IPv4
+    elif "." in ip_str:  # IPv4
         parts = ip_str.split(".")
         if len(parts) == 4:
             return f"{parts[0]}.{parts[1]}.***.{parts[3]}"
@@ -28,24 +31,25 @@ def mask_ip(ip_str):
 def rotate_warp():
     print("\n🔄 [IP切换] 正在重启 WARP 以更换 IP...")
     try:
-        # 断开连接
         subprocess.run(["sudo", "warp-cli", "--accept-tos", "disconnect"], check=True, stdout=subprocess.DEVNULL)
         time.sleep(3)
-        # 重新连接
         subprocess.run(["sudo", "warp-cli", "--accept-tos", "connect"], check=True, stdout=subprocess.DEVNULL)
         
         print("    -> 等待网络连接建立 (10秒)...")
         time.sleep(10)
         
         try:
-            ip_check = subprocess.check_output(["curl", "-s", "--max-time", "5", "https://api.ip.sb/ip"], text=True).strip()
-            print(f"    -> 新 IP 地址: {mask_ip(ip_check)}")
-        except Exception:
-            print("    -> (IP 查询超时，但底层连接通常已建立)")
+            # 修改点：让 curl 强制走 WARP 代理查询 IP
+            ip_check = subprocess.check_output(
+                ["curl", "-s", "-x", WARP_PROXY, "--max-time", "10", "https://api.ip.sb/ip"], 
+                text=True
+            ).strip()
+            print(f"    -> 新出口 IP: {mask_ip(ip_check)}")
+        except Exception as e:
+            print(f"    -> (IP 查询超时或异常，但底层连接通常已建立: {e})")
             
     except Exception as e:
         print(f"⚠️ WARP 重启失败: {e}")
-        print("    -> 将使用旧 IP 继续尝试...")
 
 # =========================================
 # 签到核心业务模块
@@ -56,8 +60,14 @@ class AcckSigner:
         self.username = username
         self.password = password
         self.session = requests.Session()
-        self.token = None
         
+        # 修改点：将代理应用到整个 requests 会话
+        self.session.proxies = {
+            "http": WARP_PROXY,
+            "https": WARP_PROXY
+        }
+        
+        self.token = None
         self.headers = {
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_3_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.151 Mobile/15E148 Safari/604.1",
             "Accept-Language": "zh-CN,zh-Hans;q=0.9"
@@ -77,9 +87,14 @@ class AcckSigner:
         }
         
         try:
-            res = self.session.post(url, json=payload, headers=headers, timeout=10)
-            data = res.json()
-            
+            res = self.session.post(url, json=payload, headers=headers, timeout=15)
+            # 如果网站返回非JSON(比如Cloudflare盾的HTML页面)，这里会抛出异常
+            try:
+                data = res.json()
+            except Exception:
+                print(f"❌ [{self.account_id}] 登录失败: 网站未返回预期的 JSON，可能被 Cloudflare 拦截。响应状态码: {res.status_code}")
+                return False
+
             if data.get("code") == 200:
                 self.token = data.get("data", {}).get("token") or data.get("token")
                 print(f"✅ [{self.account_id}] 登录成功！")
@@ -88,24 +103,20 @@ class AcckSigner:
                 print(f"❌ [{self.account_id}] 登录失败: {data.get('msg', '未知错误')}")
                 return False
         except Exception as e:
-            print(f"❌ [{self.account_id}] 登录请求异常: {e}")
+            print(f"❌ [{self.account_id}] 登录请求网络异常: {e}")
             return False
 
     def check_status(self):
-        """查询今日是否已经签到"""
         if not self.token: return False
-        
         url = "https://sign-service.acck.io/api/acLogs/signStatus"
         headers = self.headers.copy()
         headers.update({
             "Authorization": self.token,
             "Referer": f"https://sign-service.acck.io/acbShop?token={self.token}"
         })
-        
         try:
             res = self.session.get(url, headers=headers, timeout=10)
             data = res.json()
-            
             if data.get("code") == 200 and data.get("data") is True:
                 return True
         except Exception:
@@ -114,7 +125,6 @@ class AcckSigner:
 
     def check_in(self):
         if not self.token: return
-            
         url = "https://sign-service.acck.io/api/acLogs/sign"
         headers = self.headers.copy()
         headers.update({
@@ -123,11 +133,9 @@ class AcckSigner:
             "Origin": "https://sign-service.acck.io",
             "Referer": f"https://sign-service.acck.io/acbShop?token={self.token}"
         })
-        
         try:
-            res = self.session.post(url, headers=headers, json={}, timeout=10)
+            res = self.session.post(url, headers=headers, json={}, timeout=15)
             data = res.json()
-            
             if data.get("code") == 200:
                 print(f"🎉 [{self.account_id}] 签到成功！")
             else:
@@ -138,18 +146,15 @@ class AcckSigner:
 
     def get_reward(self):
         if not self.token: return
-            
         url = "https://sign-service.acck.io/api/users/getUserInfo"
         headers = self.headers.copy()
         headers.update({
             "Authorization": self.token,
             "Referer": f"https://sign-service.acck.io/acbShop?token={self.token}"
         })
-        
         try:
             res = self.session.get(url, headers=headers, timeout=10)
             data = res.json()
-            
             if data.get("code") == 200:
                 jifen = data.get("data", {}).get("jifen", 0)
                 print(f"💰 [{self.account_id}] 当前账户余额: {jifen} AC币")
@@ -179,23 +184,16 @@ def main():
         print(f"\n" + "="*40)
         print(f"▶️ 开始处理: 账号{index}")
         
-        # 1. 切换 IP (WARP 重启)
         rotate_warp()
         
-        # 2. 执行业务
         signer = AcckSigner(index, username, password)
         if signer.login():
             time.sleep(2)
-            
-            # 先检查是否已签到
-            is_signed = signer.check_status()
-            if is_signed:
+            if signer.check_status():
                 print(f"ℹ️ [{signer.account_id}] 今日已签到，跳过签到步骤。")
             else:
                 signer.check_in()
-                
             time.sleep(2)
-            # 获取最终余额
             signer.get_reward()
             
         print(f"⏹️ 账号{index} 处理完毕")
