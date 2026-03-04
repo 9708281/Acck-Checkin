@@ -136,7 +136,6 @@ class AcckSigner:
             "Referer": f"https://sign-service.acck.io/acbShop?token={self.token}"
         })
         try:
-            # 【核心修复】：把 post 改成了 get，并移除了 json 数据
             res = self.session.get(url, headers=headers, timeout=15)
             data = res.json()
             if data.get("code") == 200:
@@ -164,4 +163,43 @@ class AcckSigner:
             else:
                 print(f"⚠️ [{self.account_id}] 获取余额失败: {data.get('msg')}")
         except Exception as e:
-            print(f"⚠️ [{self.account_id}] 查询余额
+            print(f"⚠️ [{self.account_id}] 查询余额异常: {e}")
+
+# =========================================
+# 主程序
+# =========================================
+def main():
+    accounts_env = os.environ.get("ACCOUNTS")
+    if not accounts_env:
+        print("❌ 未检测到 ACCOUNTS 环境变量，请配置。")
+        return
+        
+    account_list = accounts_env.split(",")
+    print(f"🚀 共检测到 {len(account_list)} 个待签到账号")
+    
+    for index, account_str in enumerate(account_list, start=1):
+        if "----" not in account_str:
+            continue
+            
+        username, password = account_str.split("----", 1)
+        
+        print(f"\n" + "="*40)
+        print(f"▶️ 开始处理: 账号{index}")
+        
+        rotate_warp()
+        
+        signer = AcckSigner(index, username, password)
+        if signer.login():
+            time.sleep(2)
+            if signer.check_status():
+                print(f"ℹ️ [{signer.account_id}] 今日已签到，跳过签到步骤。")
+            else:
+                signer.check_in()
+            time.sleep(2)
+            signer.get_reward()
+            
+        print(f"⏹️ 账号{index} 处理完毕")
+        time.sleep(5) 
+
+if __name__ == "__main__":
+    main()
