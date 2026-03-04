@@ -39,7 +39,7 @@ def rotate_warp():
         time.sleep(10)
         
         try:
-            # 修改点：让 curl 强制走 WARP 代理查询 IP
+            # 强制 curl 走 WARP 代理查询 IP
             ip_check = subprocess.check_output(
                 ["curl", "-s", "-x", WARP_PROXY, "--max-time", "10", "https://api.ip.sb/ip"], 
                 text=True
@@ -61,7 +61,7 @@ class AcckSigner:
         self.password = password
         self.session = requests.Session()
         
-        # 修改点：将代理应用到整个 requests 会话
+        # 将代理应用到整个 requests 会话
         self.session.proxies = {
             "http": WARP_PROXY,
             "https": WARP_PROXY
@@ -88,11 +88,14 @@ class AcckSigner:
         
         try:
             res = self.session.post(url, json=payload, headers=headers, timeout=15)
-            # 如果网站返回非JSON(比如Cloudflare盾的HTML页面)，这里会抛出异常
+            
+            # 尝试解析 JSON，如果失败说明被拦截或者返回格式不对
             try:
                 data = res.json()
             except Exception:
-                print(f"❌ [{self.account_id}] 登录失败: 网站未返回预期的 JSON，可能被 Cloudflare 拦截。响应状态码: {res.status_code}")
+                print(f"❌ [{self.account_id}] 登录失败: 网站未返回预期的 JSON。状态码: {res.status_code}")
+                # 打印前 500 个字符看看是不是被拦截的 HTML 页面
+                print(f"    -> 返回原文: {res.text[:500]}") 
                 return False
 
             if data.get("code") == 200:
@@ -100,8 +103,11 @@ class AcckSigner:
                 print(f"✅ [{self.account_id}] 登录成功！")
                 return True
             else:
-                print(f"❌ [{self.account_id}] 登录失败: {data.get('msg', '未知错误')}")
+                # 【关键调试】把网站返回的具体 JSON 原文打印出来，方便排错
+                print(f"❌ [{self.account_id}] 登录失败！")
+                print(f"    -> API 完整返回内容: {res.text}")
                 return False
+                
         except Exception as e:
             print(f"❌ [{self.account_id}] 登录请求网络异常: {e}")
             return False
