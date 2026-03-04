@@ -1,4 +1,4 @@
-# Acck.io 自动签到脚本 (WARP 防封版) 🚀
+# Acck.io 自动签到脚本 🚀
 
 ![Python](https://img.shields.io/badge/Python-3.10-blue.svg)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-Automated-brightgreen)
